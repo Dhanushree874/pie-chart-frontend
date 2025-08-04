@@ -1,9 +1,19 @@
-  
-    
-import { PieChart } from "@mui/x-charts/PieChart";
-import axios from "axios";
+
+import {
+  PieChart,
+  Pie,
+  Cell,
+  Tooltip,
+  Legend,
+  ResponsiveContainer,
+} from "recharts";
+import { Typography } from "@mui/material";
 import { useEffect, useState } from "react";
-import { Button, Typography } from "@mui/material";
+import axios from "axios";
+
+// Unique colors (max 9)
+const COLORS = ["blue", "green", "yellow", "orange", "purple", "violet", "skyblue", "lightgreen", "lime"];
+
 
 export default function UtsavPieChart() {
   const [level, setLevel] = useState("vasati");
@@ -11,38 +21,33 @@ export default function UtsavPieChart() {
   const [vasati, setVasati] = useState(null);
   const [upavasati, setUpavasati] = useState(null);
   const [data, setData] = useState([]);
-  const [path, setPath] = useState([]);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     const fetchData = async () => {
-      if (
-        (level === "vasati" && !nagar) ||
-        (level === "upavasati" && !vasati) ||
-        (level === "utsav" && !upavasati)
-      ) {
-        setData([]);
-        return;
-      }
+      let query = "";
+      if (level === "vasati" && nagar)
+        query = `level=vasati&nagar=${encodeURIComponent(nagar)}`;
+      if (level === "upavasati" && vasati)
+        query = `level=upavasati&vasati=${encodeURIComponent(vasati)}`;
+      if (level === "utsav" && upavasati)
+        query = `level=utsav&upavasati=${encodeURIComponent(upavasati)}`;
+
+      if (!query) return setData([]);
 
       setLoading(true);
-      let query = "";
-
-      if (level === "vasati") query = `level=vasati&nagar=${encodeURIComponent(nagar)}`;
-      if (level === "upavasati") query = `level=upavasati&vasati=${encodeURIComponent(vasati)}`;
-      if (level === "utsav") query = `level=utsav&upavasati=${encodeURIComponent(upavasati)}`;
-
       try {
-        const res = await axios.get(`http://localhost:4000/api/drilldown?${query}`);
+        const res = await axios.get(
+          `http://localhost:4000/api/drilldown?${query}`
+        );
         const formatted = res.data.slice(0, 9).map((d, i) => ({
-  id: i,
-  value: d.value,
-  label: d.label,
-}));
-
+          name: d.label,
+          value: d.value,
+          color: COLORS[i % COLORS.length],
+        }));
         setData(formatted);
       } catch (err) {
-        console.error("API error:", err);
+        console.error("Error fetching data", err);
         setData([]);
       } finally {
         setLoading(false);
@@ -50,86 +55,128 @@ export default function UtsavPieChart() {
     };
 
     fetchData();
-  }, [level, vasati, upavasati, nagar]);
+  }, [level, nagar, vasati, upavasati]);
 
-
-  const handleClick = (item) => {
-  if (level === "vasati") {
-    setVasati(item.label);
-    setLevel("upavasati");
-    setPath([item.label]);
-  } else if (level === "upavasati") {
-    setUpavasati(item.label);
-    setLevel("utsav");
-    setPath((prev) => [...prev, item.label]);
-  } else if (level === "utsav") {
-    // Append Utsav name and arpaks in this format: Name (Number)
-    setPath((prev) => [...prev, `${item.label} (${item.value})`]);
-  }
-};
-
- 
-
+  const handleClick = (entry) => {
+    const label = entry.name;
+    if (level === "vasati") {
+      setVasati(label);
+      setLevel("upavasati");
+    } else if (level === "upavasati") {
+      setUpavasati(label);
+      setLevel("utsav");
+    }
+  };
 
   const handleBack = () => {
     if (level === "utsav") {
       setLevel("upavasati");
       setUpavasati(null);
-      setPath((prev) => prev.slice(0, -1));
     } else if (level === "upavasati") {
       setLevel("vasati");
       setVasati(null);
-      setPath([]);
     }
   };
-  
 
+  // Custom label renderer
+  const renderCustomizedLabel = ({
+    cx,
+    cy,
+    midAngle,
+    outerRadius,
+    name,
+    value,
+  }) => {
+    const RADIAN = Math.PI / 180;
+    const radius = outerRadius + 20; // position label outside
+    const x = cx + radius * Math.cos(-midAngle * RADIAN);
+    const y = cy + radius * Math.sin(-midAngle * RADIAN);
 
-  const onItemClick = (event, pieItemIdentifier, item) => {
-    console.log("Clicked slice:", item);
-    handleClick(item);
+    return (
+      <text
+        x={x}
+        y={y}
+        fill="black"
+        textAnchor={x > cx ? "start" : "end"}
+        dominantBaseline="central"
+        fontSize={14}
+        fontWeight="500"
+      >
+        {`${name} (${value})`}
+      </text>
+    );
   };
 
- return (
-  <div style={{ textAlign: "center" }}>
-    
+  return (
+    <div style={{ textAlign: "center", marginTop: 20 }}>
+      <Typography variant="h6" gutterBottom>
+        Nagar: <strong>{nagar}</strong>
+      </Typography>
 
-    {/* ✅ Display the Nagar Name */}
-    <Typography variant="subtitle1" color="textSecondary" gutterBottom>
-      Nagar: <strong>{nagar}</strong>
-    </Typography>
+      <Typography variant="subtitle1" gutterBottom>
+        Path:{" "}
+        {`VASATI: ${vasati || "-"} → UPAVASATI: ${
+          upavasati || "-"
+        } → UTSAV`}
+      </Typography>
 
-   
-<Typography variant="subtitle1" color="textSecondary" gutterBottom>
-  Path: {["VASATI", "UPAVASATI", "UTSAV"]
-    .slice(0, path.length)
-    .map((title, i) => `${title}: ${path[i]}`)
-    .join(" → ")}
-</Typography>
+      {level !== "vasati" && (
+        <button
+          onClick={handleBack}
+          style={{
+            marginBottom: 16,
+            padding: "4px 10px",
+            cursor: "pointer",
+            borderRadius: "6px",
+            border: "1px solid #ccc",
+            backgroundColor: "#f0f0f0",
+          }}
+        >
+          ← Back
+        </button>
+      )}
 
-
-
-
-
-    {level !== "vasati" && (
-      <Button onClick={handleBack} variant="outlined" style={{ marginBottom: "1rem" }}>
-        ← Back
-      </Button>
-    )}
-
-    {loading ? (
-      <Typography>Loading...</Typography>
-    ) : data.length > 0 ? (
-      <PieChart
-        series={[{ data, innerRadius: 40 }]}
-        width={600}
-        height={400}
-        onItemClick={onItemClick}
-        
-      />
-    ) : (
-      <Typography>No data available</Typography>
-    )}
-  </div>
-);
+      {loading ? (
+        <Typography>Loading data...</Typography>
+      ) : data.length === 0 ? (
+        <Typography>No data available</Typography>
+      ) : (
+        <ResponsiveContainer width="100%" height={400}>
+          <PieChart>
+            <Pie
+              data={data}
+              dataKey="value"
+              cx="50%"
+              cy="50%"
+              outerRadius={140}
+              labelLine
+              label={renderCustomizedLabel}
+              onClick={handleClick}
+            >
+              {data.map((entry, index) => (
+                <Cell key={index} fill={entry.color} />
+              ))}
+            </Pie>
+            <Tooltip
+              formatter={(value, name) => [`${value}`, `${name}`]}
+              contentStyle={{
+                backgroundColor: "#ffffff",
+                borderRadius: "8px",
+                fontSize: "12px",
+                border: "1px solid #ccc",
+              }}
+            />
+            <Legend
+              layout="vertical"
+              align="right"
+              verticalAlign="middle"
+              formatter={(value) => (
+                <span style={{ color: "#000" }}>{value}</span>
+              )}
+            />
+          </PieChart>
+        </ResponsiveContainer>
+      )}
+    </div>
+  );
 }
